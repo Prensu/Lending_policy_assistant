@@ -6,19 +6,19 @@ from mcp import Client
 from config import BANK_URL
 
 
-
 async def show_branches(district: str) -> None:
-    """Call the find_branches tool and print what it returns."""
+    """Call both location tools and print what they return."""
     # "async with" opens the connection and closes it when we are done.
     async with Client(BANK_URL) as client:
         # Ask the service which tools it has. Our agents will do this too.
         tools_result = await client.list_tools()
         print("Tools found:", [tool.name for tool in tools_result.tools])
 
-        # Send the district to the tool. Later, the AI model will fill this in.
+        # Send the district to each tool. Later, the AI model will fill this in.
         result = await client.call_tool("find_branches", {"district": district})
+        atm_result = await client.call_tool("find_atms", {"district": district})
 
-    # structured_content is the dictionary that find_branches returned.
+    # structured_content is the dictionary that the tool returned.
     branches = result.structured_content["branches"]
 
     if not branches:
@@ -26,6 +26,9 @@ async def show_branches(district: str) -> None:
 
     for branch in branches:
         print(branch["name"], "-", branch["phone"])
+
+    for atm in atm_result.structured_content["atms"]:
+        print(atm["name"], "-", atm["district"])
 
 
 if __name__ == "__main__":

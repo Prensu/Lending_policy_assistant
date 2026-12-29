@@ -11,15 +11,27 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 # Copy the values from .env into the program, so os.environ can read them.
 load_dotenv(PROJECT_DIR / ".env")
 
+
+def read_setting(name: str) -> str:
+    """Return a setting from .env, or stop with a clear message."""
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"{name} is missing. Add it to .env (see .env.example).")
+    return value
+
+
+SERVICE_HOST = read_setting("SERVICE_HOST")
+
 # .env values are always text, so we turn the ports into numbers with int().
-# The second value is used when .env does not have that setting.
-BANK_PORT = int(os.environ.get("BANK_PORT", "8001"))
-POLICY_PORT = int(os.environ.get("POLICY_PORT", "8002"))
+API_PORT = int(read_setting("API_PORT"))
+BANK_PORT = int(read_setting("BANK_PORT"))
+POLICY_PORT = int(read_setting("POLICY_PORT"))
 
 # The addresses our scripts and agents use to reach each service.
-BANK_URL = f"http://127.0.0.1:{BANK_PORT}/mcp"
-POLICY_URL = f"http://127.0.0.1:{POLICY_PORT}/mcp"
+BANK_URL = f"http://{SERVICE_HOST}:{BANK_PORT}/mcp"
+POLICY_URL = f"http://{SERVICE_HOST}:{POLICY_PORT}/mcp"
 
-API_PORT = int(os.environ.get("API_PORT", "8000"))
-BANK_PORT = int(os.environ.get("BANK_PORT", "8001"))
-POLICY_PORT = int(os.environ.get("POLICY_PORT", "8002"))
+MODEL=read_setting("MODEL")
+REASONING_EFFORT=read_setting("REASONING_EFFORT")
+
+

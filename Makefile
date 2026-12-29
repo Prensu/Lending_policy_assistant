@@ -4,7 +4,7 @@
 export PYTHONPATH := src
 
 # These are command names, not files, so make should always run them.
-.PHONY: help install services bank policy api check_bank check_policy test
+.PHONY: help install services bank policy api frontend check_bank check_policy test check_products
 
 help:
 	@echo "make install       Install the Python packages"
@@ -40,3 +40,9 @@ check_policy:
 
 test:
 	cd backend && uv run pytest
+
+frontend:
+	cd frontend && pnpm dev
+
+check_products:
+	cd backend && uv run python scripts/check_products.py
