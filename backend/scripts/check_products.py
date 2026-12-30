@@ -17,7 +17,7 @@ async def show_products(keywords: str) -> None:
             print("-", product["name"], f"({product['category']})")
 
         if not products:
-            print("No products found.")
+            print(result.structured_content["note"])
             return
 
         # Use a name from the first tool as the input of the second tool.
@@ -27,6 +27,7 @@ async def show_products(keywords: str) -> None:
     print("\nBest match:", details.structured_content["product"]["name"])
     # [:300] prints only the first 300 letters, because some texts are very long.
     print(details.structured_content["product"]["description"][:300])
+    print("Note:", details.structured_content["note"])
 
 
 if __name__ == "__main__":

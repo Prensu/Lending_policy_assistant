@@ -5,7 +5,6 @@ import asyncio
 from mcp import Client
 from config import BANK_URL
 
-
 async def show_branches(district: str) -> None:
     """Call both location tools and print what they return."""
     # "async with" opens the connection and closes it when we are done.
@@ -22,12 +21,18 @@ async def show_branches(district: str) -> None:
     branches = result.structured_content["branches"]
 
     if not branches:
-        print(f"No branches found in '{district}'.")
+        print(result.structured_content["note"])
+        print("Districts:", result.structured_content["known_districts"])
 
     for branch in branches:
         print(branch["name"], "-", branch["phone"])
 
-    for atm in atm_result.structured_content["atms"]:
+    atms = atm_result.structured_content["atms"]
+
+    if not atms:
+        print("No ATMs found:", atm_result.structured_content["note"])
+
+    for atm in atms:
         print(atm["name"], "-", atm["district"])
 
 

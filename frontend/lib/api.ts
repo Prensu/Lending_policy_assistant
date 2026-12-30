@@ -1,6 +1,5 @@
 // Every call to our backend API lives in this file.
 
-// "??" means: use the second value if the first is not set.
 // The address comes from frontend/.env.local, so it is never written in code.
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -28,4 +27,41 @@ export async function getHealth(): Promise<Health> {
     // Only the API can check the others, so without it we don't know.
     return { api: "down", bank: "unknown", policy: "unknown" };
   }
+}
+
+// The backend has the same two roles. It decides what each one can see.
+export type Role = "employee" | "customer";
+
+// Matches the JSON that the backend's /chat address returns.
+export type ChatOut = { reply: string };
+
+/** Send one chat message and wait for the whole answer. */
+export async function sendMessage(
+  sessionId: string,
+  role: Role,
+  message: string,
+): Promise<ChatOut> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, role, message }),
+      // The API stops after 60 seconds, so we wait a little longer than that.
+      signal: AbortSignal.timeout(70_000),
+    });
+  } catch {
+    throw new Error("The assistant can't be reached. Please try again in a moment.");
+  }
+
+  if (!response.ok) {
+    // The API explains most problems in "detail", in words we can show.
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.detail === "string"
+        ? body.detail
+        : "Something went wrong. Please try again.",
+    );
+  }
+  return await response.json();
 }

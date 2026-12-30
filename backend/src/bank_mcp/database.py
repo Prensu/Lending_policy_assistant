@@ -2,7 +2,6 @@
 
 from pathlib import Path
 from typing import Any
-
 import aiosqlite
 
 # parents[3] goes up: bank_mcp -> src -> backend -> project folder.

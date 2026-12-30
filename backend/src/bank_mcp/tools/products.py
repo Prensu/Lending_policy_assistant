@@ -1,30 +1,58 @@
 """Tools that find the bank's products: accounts, loans, cards and more."""
 
+import re
 from typing import Any
 
 from bank_mcp.database import run_query
 
+MATCH_NOTE = "Best matches first. Some may not fit, so check with get_product."
+
+# Sent when nothing matches, so the model tries again instead of guessing.
+NO_MATCH_NOTE = (
+    "No product matches all these words. Try fewer or other words, such as auto "
+    "for car, or home for housing. "
+    "Do not say the bank has no such product."
+)
+
+
+def split_words(text: str) -> set[str]:
+    """Return the different words in a text, in small letters."""
+    # [a-z0-9]+ matches whole words, so "car" no longer matches "card".
+    # rstrip("s") turns "loans" into "loan", so both forms match.
+    words = {word.rstrip("s") for word in re.findall(r"[a-z0-9]+", text.lower())}
+    # The "s" left over from "women's" becomes empty text, so we remove it.
+    return words - {""}
+
+
+# Small words that say nothing about the product, so we don't search for them.
+FILLER_WORDS = split_words(
+    "a an the what which is are do does can i my me you your we of for to in on "
+    "and or with about tell show have get want need bank product"
+)
+
 
 async def search_products(keywords: str) -> dict[str, Any]:
-    """Find bank products by keywords, such as "home loan" or "savings".
+    """Find bank products by 1 to 3 keywords, such as "home loan" or "savings".
 
+    Write FCY for foreign currency, and fixed deposit for FD.
     Returns names and categories only. Use get_product for the details.
     """
-    rows = await run_query("SELECT name, category, description FROM products")
-
-    # rstrip("s") turns "loans" into "loan", so it also matches "Home Loan".
-    words = [word.rstrip("s") for word in keywords.lower().split()]
+    # Subtracting one set from another removes the filler words.
+    words = split_words(keywords) - FILLER_WORDS
 
     matches = []
-    for row in rows:
-        title = f"{row['name']} {row['category']}".lower()
-        full_text = f"{title} {row['description']}".lower()
+    # An empty search would match every product, so we skip it.
+    if words:
+        rows = await run_query("SELECT name, category, description FROM products")
+        for row in rows:
+            title_words = split_words(f"{row['name']} {row['category']}")
+            all_words = title_words | split_words(row["description"])
 
-        # all() is True only when every word is somewhere in the text.
-        if all(word in full_text for word in words):
-            # Count the words in the title, so the closest products come first.
-            score = sum(word in title for word in words)
-            matches.append((score, row["name"], row["category"]))
+            # <= is True only when every search word is in the product's words.
+            if words <= all_words:
+                # & keeps the words found in both, so we can count them.
+                score = len(words & title_words)
+                matches.append((score, row["name"], row["category"]))
 
     # The minus sign puts the highest score first. Equal scores go A to Z.
     matches.sort(key=lambda match: (-match[0], match[1]))
@@ -33,9 +61,8 @@ async def search_products(keywords: str) -> dict[str, Any]:
         "products": [
             {"name": name, "category": category} for _, name, category in matches
         ],
-        "note": "Best matches first. If none fit, try another word (auto, not car).",
+        "note": MATCH_NOTE if matches else NO_MATCH_NOTE,
     }
-
 
 async def get_product(name: str) -> dict[str, Any]:
     """Get one product's full description, using its exact name."""

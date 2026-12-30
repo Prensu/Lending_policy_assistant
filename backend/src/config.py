@@ -27,6 +27,9 @@ API_PORT = int(read_setting("API_PORT"))
 BANK_PORT = int(read_setting("BANK_PORT"))
 POLICY_PORT = int(read_setting("POLICY_PORT"))
 
+# The address of our web page. The API accepts browser calls only from here.
+WEB_URL = read_setting("WEB_URL")
+
 # The addresses our scripts and agents use to reach each service.
 BANK_URL = f"http://{SERVICE_HOST}:{BANK_PORT}/mcp"
 POLICY_URL = f"http://{SERVICE_HOST}:{POLICY_PORT}/mcp"
