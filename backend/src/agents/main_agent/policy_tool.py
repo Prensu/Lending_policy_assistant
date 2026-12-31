@@ -29,8 +29,9 @@ ASK_POLICY = {
         "name": "ask_policy",
         "description": (
             "Ask the policy expert about the bank's lending rules: limits, approval,"
-            " conditions, or what changed. The expert can't see this chat, so write"
-            " a complete question with the loan type and any date."
+            " conditions, what changed, or what a memo proposes and who signed it."
+            " The expert can't see this chat, so write a complete question with the"
+            " loan type and any date."
         ),
         "parameters": {
             "type": "object",

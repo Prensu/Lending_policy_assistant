@@ -15,6 +15,7 @@ from config import POLICY_PORT, SERVICE_HOST
 from policy_mcp.documents import DOCUMENTS, DOCUMENTS_DIR
 from policy_mcp.access import require_employee
 from policy_mcp.tools.changes import list_changes
+from policy_mcp.tools.memos import read_memos
 from policy_mcp.tools.search import get_clause, list_clauses, search_policy
 
 server = MCPServer("policy")
@@ -23,6 +24,7 @@ server.add_tool(list_clauses)
 server.add_tool(get_clause)
 server.add_tool(search_policy)
 server.add_tool(list_changes)
+server.add_tool(read_memos)
 
 
 # MCP fills in "ctx" by itself. It holds details about the current request.

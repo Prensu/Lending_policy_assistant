@@ -19,8 +19,8 @@ If the tools don't have the answer, say so. Don't guess.
 
 EMPLOYEE_PROMPT = """
 The user is a bank employee.
-- For lending rules, use ask_policy. If you also need bank data, ask for both tools
-  at the same time.
+- For lending rules, policy papers and memos, use ask_policy. If you also need bank
+  data, ask for both tools at the same time.
 - Keep every date, condition and warning from its answer. Copy its citations
   exactly, with their square brackets. Use square brackets for nothing else.
 - If its answer starts with NO ANSWER, tell the user what is missing in your own

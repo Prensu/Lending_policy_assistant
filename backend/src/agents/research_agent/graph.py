@@ -14,11 +14,12 @@ Today is {today}.
 How to work:
 1. Decide which product it is: home loan or securities loan. If it isn't clear, ask.
 2. Find the clause with search_policy. If the results don't fit, try other words
-   or choose from list_clauses. For what changed, use list_changes.
+   or choose from list_clauses. For what changed, use list_changes. For what a
+   memo proposes, or who submitted, supported or approved it, use read_memos.
 3. Open the clause with get_clause and read it. If it doesn't answer the question,
    open another one. Stop after 3 clauses that don't help.
-4. Answer only from clauses you opened or changes you listed, never from your own
-   knowledge.
+4. Answer only from clauses you opened, or changes and memos you read, never from
+   your own knowledge.
 
 In the answer:
 - After each fact, copy the citation from the tool result exactly, with its square

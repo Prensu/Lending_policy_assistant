@@ -24,8 +24,11 @@ def read_citations(messages: list[dict[str, Any]]) -> set[str]:
         except json.JSONDecodeError:
             continue  # A tool error is plain text, so it has no citation.
 
-        # get_clause can also return amendments. list_changes returns changes.
-        items = [result, *result.get("amendments", []), *result.get("changes", [])]
+        # get_clause can also return amendments. list_changes returns changes, and
+        # read_memos returns memo parts.
+        items = [result]
+        for name in ("amendments", "changes", "memo_parts"):
+            items += result.get(name, [])
         citations.update(item["citation"] for item in items if "citation" in item)
     return citations
 

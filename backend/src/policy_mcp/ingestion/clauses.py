@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+import pymupdf
 from docling_core.types.doc import (
     DocItemLabel,
     DoclingDocument,
@@ -11,7 +12,8 @@ from docling_core.types.doc import (
     TextItem,
 )
 
-from policy_mcp.documents import converted_file
+from policy_mcp.documents import DOCUMENTS_DIR, converted_file
+from policy_mcp.ingestion.tables import read_docling_table, read_table, to_markdown
 
 # A clause heading, such as "9. LOAN LIMIT". \d{1,2} is a number with one or
 # two digits, and [A-Z]{3} means the title starts with three capital letters.
@@ -43,9 +45,20 @@ def clean(text: str) -> str:
     return re.sub(r"-{4,}", "---", text).strip()
 
 
+def read_checklist(pdf: pymupdf.Document, first_page: int) -> str:
+    """Read the checklist tables from this page to the end of the PDF."""
+    rows = []
+    # PyMuPDF counts pages from 0, so page 18 is number 17.
+    for page in pdf.pages(first_page - 1):
+        for table in page.find_tables(edge_min_length=12).tables:
+            rows += read_table(page, pymupdf.Rect(table.bbox))
+    return clean(to_markdown(rows)) + "\n"
+
+
 def read_clauses(pdf_name: str) -> list[Clause]:
     """Return every clause of a policy paper, in order."""
     document = DoclingDocument.load_from_json(converted_file(pdf_name))
+    pdf = pymupdf.open(DOCUMENTS_DIR / pdf_name)
 
     # Everything before clause 1: the cover, contents and version history.
     clauses = [Clause(number="front", title="Front pages", page=1, text="")]
@@ -57,8 +70,8 @@ def read_clauses(pdf_name: str) -> list[Clause]:
         heading = None
 
         if isinstance(item, TableItem):
-            # Markdown keeps the rows and columns, so the model can read them.
-            text = clean(item.export_to_markdown(document))
+            # Docling says where the table is, and PyMuPDF reads it.
+            text = clean(to_markdown(read_docling_table(pdf, item)))
             title = clean(item.caption_text(document))
             words = " ".join(cell.text for cell in item.data.table_cells)
             annex = ANNEX_HEADING.fullmatch(title) or FORM_HEADING.search(words)
@@ -87,5 +100,11 @@ def read_clauses(pdf_name: str) -> list[Clause]:
             clauses.append(Clause(number, title or number, page, first_text))
         else:
             clauses[-1].text += text + "\n"
+
+    # Docling doesn't find this table at all. It thinks the tick boxes are a form.
+    # The annex is the last part of the PDF, so we read from its page to the end.
+    for clause in clauses:
+        if clause.number == "Annex I":
+            clause.text = read_checklist(pdf, clause.page)
 
     return clauses

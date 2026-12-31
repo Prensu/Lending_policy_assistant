@@ -3,9 +3,11 @@
 import re
 from dataclasses import dataclass
 
+import pymupdf
 from docling_core.types.doc import DoclingDocument
 
-from policy_mcp.documents import converted_file
+from policy_mcp.documents import DOCUMENTS_DIR, converted_file
+from policy_mcp.ingestion.tables import read_docling_table
 
 
 @dataclass
@@ -22,6 +24,7 @@ class Change:
 def read_changes(pdf_name: str) -> list[Change]:
     """Return every change in the document's change table, in order."""
     document = DoclingDocument.load_from_json(converted_file(pdf_name))
+    pdf = pymupdf.open(DOCUMENTS_DIR / pdf_name)
     changes: list[Change] = []
 
     for table in document.tables:
@@ -29,9 +32,9 @@ def read_changes(pdf_name: str) -> list[Change]:
         if table.data.num_cols != 5:
             continue
 
-        for row in table.data.grid:
+        for row in read_docling_table(pdf, table):
             # The columns are: number, clause, old text, new text, reason.
-            number, clause, old_text, new_text, reason = [cell.text for cell in row]
+            number, clause, old_text, new_text, reason = row
 
             # A row that starts with a number, such as "4." or "10", is a change.
             if re.fullmatch(r"\d+\.?", number):

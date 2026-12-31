@@ -8,12 +8,16 @@ A customer might ask, **“Which branches are in Kaski?”** The answer comes fr
 
 - A chat page where the user picks a role, employee or customer, before asking.
 - A main agent that answers from the bank database, and a research agent that searches the policy papers for employees.
-- Version-aware policy search, with a citation for each policy answer.
+- Version-aware policy search and memo retrieval, with citations for policy answers.
 - A status page, and Langfuse traces with time, tokens, and cost.
 
 The final end-to-end tests are not finished. See [Known limits](#known-limits) and the [Roadmap](#roadmap).
 
 [Architecture](#architecture) · [Project structure](#project-structure) · [Run locally](#run-locally) · [Commands](#commands) · [Tests](#tests) · [Known limits](#known-limits) · [Troubleshooting](#troubleshooting)
+
+### RAG pipeline
+
+![Lending Policy Assistant RAG pipeline](docs/Lending-Policy-RAG-Pipeline.jpg)
 
 ## Architecture
 
@@ -30,7 +34,7 @@ The final end-to-end tests are not finished. See [Known limits](#known-limits) a
 
 1. The page sends the message and the role to FastAPI. Our code passes the role on, and the model never sets it.
 2. The main agent picks tools. Bank questions go to Bank MCP. For an employee’s policy question, it calls `ask_policy`, which runs the research agent.
-3. The research agent finds and opens the right clause, then answers with the citation that the tool returned.
+3. The research agent searches or opens policy clauses, recorded changes, and memo sections as needed, then answers with citations returned by the tools.
 4. Code checks that each citation really came from a tool. After two failed corrections, the user is told that the source could not be confirmed.
 
 Both agents use the same LangGraph loop in `agents/shared/tool_loop.py`. They find their tools at run time over the Model Context Protocol (MCP). The model picks a tool and its inputs, but never writes SQL.
@@ -48,15 +52,18 @@ Both agents use the same LangGraph loop in `agents/shared/tool_loop.py`. They fi
 | Policy MCP | `search_policy`   | The five clauses that best match some words            |
 | Policy MCP | `get_clause`      | The full text of one clause, with any amendment        |
 | Policy MCP | `list_changes`    | What changed in a version, and why                     |
+| Policy MCP | `read_memos`      | Memo sections, including purpose and signatures        |
 
 ### How the policy papers are prepared
 
 This runs once, before the first start, and again when a paper changes.
 
-1. **Docling** reads the PDFs and saves their text and tables.
-2. **`clauses.py`** splits each paper so that one clause or annex is one chunk.
-3. **`changes.py`** reads the change tables in the memos and the amendment.
-4. **`build_database.py`** saves everything in `policy.db`, with an SQLite FTS5 word index. It stops if a paper has missing or extra clauses.
+1. **Docling** reads the policy PDFs and saves converted JSON. For policy papers it identifies headings, text, and table locations.
+2. **PyMuPDF** reads the content of tables and extracts memo sections. It also finds the Home Loan checklist that Docling identifies as a form.
+3. **`clauses.py`** splits each paper so that one clause or annex is one chunk. Memo sections and recorded changes are extracted separately.
+4. **`build_database.py`** saves the results in `policy.db`: `documents`, `clauses`, `changes`, and `memo_parts`. It also builds an SQLite FTS5 index for keyword search and stops if the expected clause counts do not match.
+
+Keep `data/converted/`: the database build reads the saved Docling JSON. Its original table content is not the final table extraction; the rebuilt database contains the PyMuPDF results. `make export_markdown` exports the Docling representation, not the updated PyMuPDF tables.
 
 The versions and dates come from a list kept by hand in `policy_mcp/documents.py`. SQL uses those dates to pick the right paper before anything is searched.
 
@@ -135,7 +142,7 @@ make convert_pdfs
 make build_policy_db
 ```
 
-`make convert_pdfs` is slow, and downloads Docling’s models the first time. With the supplied bundle, the second command should report 6 documents, 84 clauses and annexes, and 14 changes.
+`make convert_pdfs` is slow, and downloads Docling’s models the first time. With the supplied bundle, the second command should report 6 documents, 84 clauses and annexes, 14 changes, and 15 memo sections.
 
 ### 4. Start the application
 
@@ -168,20 +175,20 @@ Check all three fields. The API can respond with HTTP 200 while a service report
 
 ## Commands
 
-| Command                                                 | What it does                                           |
-| ------------------------------------------------------- | ------------------------------------------------------ |
-| `make dev`                                              | Starts the three services and the web page             |
-| `make services`                                         | Starts only the three services                         |
-| `make bank`, `make policy`, `make api`, `make frontend` | Starts one part, which makes its errors easier to read |
-| `make ask`                                              | Asks one agent in the terminal and shows each step     |
-| `make convert_pdfs`, `make build_policy_db`             | Prepares the policy papers                             |
-| `make export_markdown`                                  | Saves the converted papers as Markdown for reading     |
-| `make check_bank`, `make check_products`                | Tries the bank tools                                   |
-| `make check_policy`                                     | Shows that employees get the list and customers don’t  |
-| `make check_search`, `make check_changes`               | Tries the policy tools                                 |
-| `make check_clauses`                                    | Compares the saved clauses with the original PDFs      |
-| `make compare_search`                                   | Scores the search on 16 test questions                 |
-| `make test`                                             | Runs the automatic tests                               |
+| Command                                                 | What it does                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `make dev`                                              | Starts the three services and the web page                                     |
+| `make services`                                         | Starts only the three services                                                 |
+| `make bank`, `make policy`, `make api`, `make frontend` | Starts one part, which makes its errors easier to read                         |
+| `make ask`                                              | Asks one agent in the terminal and shows each step                             |
+| `make convert_pdfs`, `make build_policy_db`             | Prepares the policy papers                                                     |
+| `make export_markdown`                                  | Saves the converted papers as Markdown for reading                             |
+| `make check_bank`, `make check_products`                | Tries the bank tools                                                           |
+| `make check_policy`                                     | Shows that employees get the list and customers don’t                          |
+| `make check_search`, `make check_changes`               | Tries the policy tools                                                         |
+| `make check_clauses`                                    | Re-extracts clauses, compares them with the PDFs, and prints a selected clause |
+| `make compare_search`                                   | Scores the search on 16 test questions                                         |
+| `make test`                                             | Runs the automatic tests                                                       |
 
 The check commands that call a service need `make services` running in another terminal. `make ask` and `make compare_search` also call the model, which costs money.
 
@@ -199,10 +206,13 @@ Expected result for this version is **3 passed**. The agents and the chat page h
 
 ## Known limits
 
-- The citation check proves that a source is real. It does not prove that the answer matches the clause.
+- The citation check verifies that a citation was returned by a tool. It does not prove that the answer matches the cited text.
 - Chat history is kept in the API’s memory, so restarting the API clears it.
 - `/health` checks that the policy PDFs exist, but not `policy.db`.
-- One checklist annex in the home loan paper is read as a form, not a table, so answers about it can be unclear.
+- The Home Loan checklist is extracted with PyMuPDF; empty forms in Annexes 3 and 4 of the securities papers can still be messy.
+- Memo lookup uses the rule start date rather than the date written on the memo. The research agent can run out of steps, and the current error message can incorrectly say the policy service is unavailable.
+- An explicit request for an older version without a date once returned the current version. Version selection needs further testing.
+- The Home Loan amendment PDF does not record board approval; do not describe it as confirmed approved or unapproved.
 - Document versions and dates are entered by hand, so each new paper needs a new entry in `documents.py`.
 - Answers can be long and slow.
 
@@ -230,6 +240,18 @@ After a change in the code or in `.env`, restart and click **New chat**.
 - [x] Trace model calls and tool calls, with their cost, in Langfuse.
 - [ ] Run every final test in the [specification](docs/Spec.md) and record the results.
 - [ ] Make answers shorter and faster.
-- [ ] Read the checklist annex as a table, and add `policy.db` to the health check.
+- [x] Extract the Home Loan checklist and policy tables with PyMuPDF.
+- [x] Extract memo sections and expose them through `read_memos`.
+- [ ] Investigate memo dates and explicit version selection, and report agent step-limit errors accurately.
+- [ ] Improve extraction of securities annex forms and add `policy.db` to the health check.
 - [ ] Add automatic tests for the agents.
 - [ ] Write the design note.
+
+## Daily log — Week 2
+
+### 2026-12-31
+
+- **Did:** Added PyMuPDF extraction for policy tables and memos. Stored memo sections and changes in SQLite, added `read_memos`, and connected memo retrieval to the research agent. Tested answers about amendments, exceptions, tables, and historical versions.
+- **Learned:** How table extraction, memo sections, and recorded changes support policy research and citations. Learned why explicit policy versions and dates matter when answering historical questions.
+- **Stuck on:** Some securities annex forms remain messy. A memo question reached the research agent's step limit and produced a misleading service-unavailable message. One request naming an older version without a date returned the current version.
+- **Next:** Investigate memo dates and version selection, improve the step-limit error message, review annex extraction, and finish end-to-end tests and documentation.

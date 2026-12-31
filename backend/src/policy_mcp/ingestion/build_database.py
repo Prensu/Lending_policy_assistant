@@ -5,6 +5,7 @@ import sqlite3
 from policy_mcp.documents import DATABASE_FILE, DOCUMENTS, PolicyDocument
 from policy_mcp.ingestion.clauses import Clause, read_clauses
 from policy_mcp.ingestion.changes import read_changes
+from policy_mcp.ingestion.memos import read_memo
 
 # clauses_index is the FTS5 word index. "content" tells it to reuse the text in
 # our clauses table, and "porter" lets "loans" also match "loan".
@@ -38,6 +39,13 @@ CREATE TABLE changes (
     new_text TEXT NOT NULL,
     reason TEXT NOT NULL
 );
+CREATE TABLE memo_parts (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES documents(id),
+    title TEXT NOT NULL,
+    page INTEGER NOT NULL,
+    text TEXT NOT NULL
+);
 CREATE VIRTUAL TABLE clauses_index USING fts5(
     title, text, content='clauses', content_rowid='id', tokenize='porter'
 );
@@ -62,7 +70,7 @@ def check_counts(document: PolicyDocument, clauses: list[Clause]) -> None:
 
 def build_database() -> None:
     """Read every document, then save them all in a new policy.db."""
-    documents, clauses, changes = [], [], []
+    documents, clauses, changes, memo_parts = [], [], [], []
 
     # enumerate() counts for us, so each document gets an id: 1, 2, 3...
     for document_id, document in enumerate(DOCUMENTS, start=1):
@@ -104,6 +112,10 @@ def build_database() -> None:
                 )
                 for change in read_changes(document.file)
             ]
+            memo_parts += [
+                (document_id, part.title, part.page, part.text)
+                for part in read_memo(document.file)
+            ]
 
     # We only remove the old file now, when all the reading has worked.
     DATABASE_FILE.unlink(missing_ok=True)
@@ -126,12 +138,18 @@ def build_database() -> None:
             " VALUES (?, ?, ?, ?, ?, ?)",
             changes,
         )
+        database.executemany(
+            "INSERT INTO memo_parts (document_id, title, page, text)"
+            " VALUES (?, ?, ?, ?)",
+            memo_parts,
+        )
         # Fill the word index from the clauses table.
         database.execute("INSERT INTO clauses_index(clauses_index) VALUES ('rebuild')")
     database.close()
 
     print(f"Saved {len(documents)} documents, {len(clauses)} clauses and annexes,")
-    print(f"and {len(changes)} changes in {DATABASE_FILE.name}")
+    print(f"{len(changes)} changes and {len(memo_parts)} memo parts")
+    print(f"in {DATABASE_FILE.name}")
 
 
 if __name__ == "__main__":
